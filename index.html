@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>Live DOM Viewer</title>
+<meta name="description" content="Type HTML and see the DOM the browser builds from it, with a sandboxed rendered view and a script log.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Cpath d=%22M5 4L1 8l4 4M11 4l4 4-4 4%22 fill=%22none%22 stroke=%22%237a1f8f%22 stroke-width=%222%22/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<a class="skip" href="#dom-view-heading">Skip to DOM view</a>
+<header class="site-header">
+	<h1>Live DOM Viewer</h1>
+	<div class="actions">
+		<button type="button" id="copy-link">Copy link</button>
+	</div>
+</header>
+
+<main>
+	<section class="markup" aria-labelledby="markup-heading">
+		<div class="section-head">
+			<h2 id="markup-heading"><label for="input-html">Markup to test</label></h2>
+			<div class="controls">
+				<label><input type="checkbox" id="autorun" checked> Update as you type</label>
+				<button type="button" id="run" title="Ctrl+Enter or ⌘+Enter">Run</button>
+			</div>
+		</div>
+		<textarea id="input-html" autocapitalize="off" autocomplete="off" spellcheck="false" wrap="off" rows="8"></textarea>
+	</section>
+
+	<div class="panes">
+		<section class="dom-view" aria-labelledby="dom-view-heading">
+			<div class="section-head">
+				<h2 id="dom-view-heading" tabindex="-1">DOM view</h2>
+				<div class="controls">
+					<button type="button" id="copy-tree">Copy tree</button>
+					<button type="button" id="copy-wpt" title="web-platform-tests tree construction format">Copy WPT tree</button>
+				</div>
+			</div>
+			<div class="controls tree-options">
+				<label><input type="checkbox" id="show-invisible"> Show invisible characters</label>
+				<label class="selector-label">Highlight <input type="text" id="selector" placeholder="CSS selector" autocapitalize="off" autocomplete="off" spellcheck="false" aria-describedby="selector-error"></label>
+			</div>
+			<p id="selector-error" class="error" hidden></p>
+			<p id="tree-status" class="status" role="status"></p>
+			<ul id="dom-tree" class="tree" aria-label="DOM tree"></ul>
+		</section>
+
+		<div class="side">
+			<section class="rendered" aria-labelledby="rendered-heading">
+				<div class="section-head">
+					<h2 id="rendered-heading">Rendered view</h2>
+				</div>
+				<div id="frame-holder" class="frame-holder"></div>
+			</section>
+
+			<section class="log" aria-labelledby="log-heading">
+				<div class="section-head">
+					<h2 id="log-heading">Log</h2>
+					<div class="controls">
+						<button type="button" id="clear-log">Clear</button>
+					</div>
+				</div>
+				<p class="hint">Call <code>w(s)</code> from the test page to print here. <code>console</code> calls and uncaught errors show up too.</p>
+				<ol id="log" class="log-list" aria-live="polite"></ol>
+			</section>
+
+			<section class="info" aria-labelledby="info-heading">
+				<h2 id="info-heading">Document</h2>
+				<dl id="doc-info"></dl>
+			</section>
+		</div>
+	</div>
+</main>
+
+<footer>
+	<p class="made-with">
+		<a href="https://spacefast.com/">
+			<picture>
+				<source srcset="assets/made-with-spacefast-white.svg" media="(prefers-color-scheme: dark)">
+				<img src="assets/made-with-spacefast-black.svg" alt="Made with Spacefast" width="172" height="14">
+			</picture>
+		</a>
+	</p>
+</footer>
+</body>
+</html>

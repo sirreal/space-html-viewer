@@ -1,0 +1,686 @@
+// Live DOM Viewer: parent page.
+//
+// The test markup runs in a data: URL document built from frame.js, loaded
+// in a sandboxed iframe without allow-same-origin, so it has an opaque origin.
+// No HTTP response is involved, so platform framing headers and the private
+// Space access gate can't block it. This page never reads the frame's DOM.
+// The frame serializes its own tree and posts it here, and everything it
+// sends is rendered with textContent, never as markup.
+
+const FRAME_SCRIPT_URL = new URL( 'frame.js', import.meta.url );
+const FRAME_SANDBOX = 'allow-scripts allow-forms allow-modals';
+const DEBOUNCE_MS = 150;
+const FRAME_TIMEOUT_MS = 8000;
+const MAX_LOG_ENTRIES = 2000;
+const DEFAULT_MARKUP = `<!DOCTYPE html>
+<title>Test</title>
+<p>Hello<table><tr><td>world</table>
+<script>w(document.querySelector('p').nextSibling.nodeName)</script>
+`;
+const STORAGE_PREFIX = 'live-dom-viewer-';
+
+const $ = ( id ) => /** @type {any} */ ( document.getElementById( id ) );
+const el = {
+	input: $( 'input-html' ),
+	autorun: $( 'autorun' ),
+	run: $( 'run' ),
+	copyLink: $( 'copy-link' ),
+	copyTree: $( 'copy-tree' ),
+	copyWpt: $( 'copy-wpt' ),
+	showInvisible: $( 'show-invisible' ),
+	selector: $( 'selector' ),
+	selectorError: $( 'selector-error' ),
+	treeStatus: $( 'tree-status' ),
+	tree: $( 'dom-tree' ),
+	frameHolder: $( 'frame-holder' ),
+	log: $( 'log' ),
+	clearLog: $( 'clear-log' ),
+	docInfo: $( 'doc-info' ),
+};
+
+const state = {
+	html: '',
+	selector: '',
+	showInvisible: false,
+};
+
+/** @type {{frame: HTMLIFrameElement, id: number, ready: boolean, timer: number}|null} */
+let current = null;
+let runCounter = 0;
+/** @type {any} */
+let lastTree = null;
+let debounceTimer = 0;
+/** @type {Promise<string>|null} */
+let frameUrlPromise = null;
+
+function getFrameUrl() {
+	frameUrlPromise ??= fetch( FRAME_SCRIPT_URL, { credentials: 'same-origin' } )
+		.then( ( r ) => {
+			if ( ! r.ok ) {
+				throw new Error( `HTTP ${ r.status } loading frame.js` );
+			}
+			return r.text();
+		} )
+		.then( ( code ) => {
+			const doc = `<!DOCTYPE html><meta charset="utf-8"><title>render frame</title><script>${ code.replace( /<\/(script)/gi, '<\\/$1' ) }</script>`;
+			return `data:text/html;charset=utf-8,${ encodeURIComponent( doc ) }`;
+		} );
+	frameUrlPromise.catch( () => {
+		frameUrlPromise = null;
+	} );
+	return frameUrlPromise;
+}
+
+// ---------------------------------------------------------------- storage
+
+function storageGet( key ) {
+	try {
+		return localStorage.getItem( STORAGE_PREFIX + key );
+	} catch {
+		return null;
+	}
+}
+
+function storageSet( key, value ) {
+	try {
+		if ( value === null ) {
+			localStorage.removeItem( STORAGE_PREFIX + key );
+		} else {
+			localStorage.setItem( STORAGE_PREFIX + key, value );
+		}
+	} catch {}
+}
+
+// ---------------------------------------------------------------- URL state
+
+// The markup is the whole query string, percent-encoded, the same format as
+// Hixie's viewer: ?%3C!DOCTYPE%20html%3E. Links work in both directions.
+// Viewer options go in the fragment: #selector=…&invisible
+function readURL() {
+	const raw = location.search.slice( 1 );
+	if ( raw ) {
+		try {
+			state.html = decodeURIComponent( raw );
+		} catch {
+			state.html = unescape( raw );
+		}
+	} else {
+		state.html = DEFAULT_MARKUP;
+	}
+	const opts = new URLSearchParams( location.hash.slice( 1 ) );
+	state.selector = opts.get( 'selector' ) ?? '';
+	if ( opts.has( 'invisible' ) ) {
+		state.showInvisible = true;
+	}
+}
+
+function writeURL() {
+	const u = new URL( location.href );
+	u.search = state.html ? `?${ encodeURIComponent( state.html ) }` : '';
+	const opts = [];
+	if ( state.selector ) {
+		opts.push( `selector=${ encodeURIComponent( state.selector ) }` );
+	}
+	if ( state.showInvisible ) {
+		opts.push( 'invisible' );
+	}
+	u.hash = opts.join( '&' );
+	history.replaceState( null, '', u );
+}
+
+// ---------------------------------------------------------------- rendering
+
+async function render() {
+	clearTimeout( debounceTimer );
+	if ( current ) {
+		clearTimeout( current.timer );
+	}
+	runCounter += 1;
+	const id = runCounter;
+
+	let frameUrl;
+	try {
+		frameUrl = await getFrameUrl();
+	} catch ( e ) {
+		if ( id === runCounter ) {
+			setStatus( `Couldn't load the rendering frame: ${ e instanceof Error ? e.message : e }`, true );
+		}
+		return;
+	}
+	if ( id !== runCounter ) {
+		return;
+	}
+
+	const frame = document.createElement( 'iframe' );
+	// The sandbox attribute must be set before the frame navigates.
+	frame.setAttribute( 'sandbox', FRAME_SANDBOX );
+	frame.title = 'Rendered view';
+	frame.src = frameUrl;
+
+	const run = { frame, id, ready: false, timer: 0 };
+	run.timer = window.setTimeout( () => {
+		if ( current === run && ! run.ready ) {
+			setStatus( 'The rendering frame did not load. Reload the page to try again.', true );
+		}
+	}, FRAME_TIMEOUT_MS );
+	current = run;
+
+	el.log.replaceChildren();
+	el.frameHolder.replaceChildren( frame );
+}
+
+function scheduleRender() {
+	clearTimeout( debounceTimer );
+	debounceTimer = window.setTimeout( render, DEBOUNCE_MS );
+}
+
+window.addEventListener( 'message', ( e ) => {
+	const run = current;
+	if ( ! run || e.source !== run.frame.contentWindow ) {
+		return;
+	}
+	const data = e.data;
+	if ( ! data || typeof data !== 'object' ) {
+		return;
+	}
+	if ( data.type === 'ready' ) {
+		if ( run.ready ) {
+			return;
+		}
+		run.ready = true;
+		clearTimeout( run.timer );
+		run.frame.contentWindow?.postMessage(
+			{
+				type: 'render',
+				id: run.id,
+				html: state.html,
+				selector: state.selector,
+			},
+			'*',
+		);
+		return;
+	}
+	if ( data.id !== run.id ) {
+		return;
+	}
+	if ( data.type === 'tree' && data.tree && typeof data.tree === 'object' ) {
+		lastTree = data;
+		drawTree();
+		drawInfo();
+	} else if ( data.type === 'log' ) {
+		appendLog( String( data.level ), String( data.text ) );
+	}
+} );
+
+// ---------------------------------------------------------------- text helpers
+
+/** Replace C0 controls and DELETE with Control Pictures. From html-api-debugger. */
+function replaceInvisible( s ) {
+	// biome-ignore lint/suspicious/noControlCharactersInRegex: intended
+	return String( s ).replace( /[\x00-\x1F\x7F]/gu, ( c ) => {
+		const cp = /** @type {number} */ ( c.codePointAt( 0 ) );
+		switch ( cp ) {
+			case 0x7f:
+				return '\u{2421}';
+			case 0x0a:
+				return '\u{240A}\n';
+			case 0x09:
+				return '\u{2409}\t';
+		}
+		return String.fromCodePoint( cp + 0x2400 );
+	} );
+}
+
+const show = ( s ) => ( state.showInvisible ? replaceInvisible( s ) : String( s ) );
+
+const NS = {
+	html: 'http://www.w3.org/1999/xhtml',
+	svg: 'http://www.w3.org/2000/svg',
+	math: 'http://www.w3.org/1998/Math/MathML',
+};
+
+/**
+ * Element label: nodeName as the DOM reports it. Following html-api-debugger,
+ * SVG and MathML elements get an "svg:" or "math:" marker; any other
+ * namespace is shown in full. The namespaceURI is in the hover title.
+ */
+function elementLabel( n ) {
+	if ( n.ns === NS.html ) {
+		return String( n.n );
+	}
+	if ( n.ns === NS.svg ) {
+		return `svg:${ n.n }`;
+	}
+	if ( n.ns === NS.math ) {
+		return `math:${ n.n }`;
+	}
+	return `{${ n.ns ?? 'null' }}${ n.n }`;
+}
+
+function nodeLabel( n ) {
+	switch ( n.t ) {
+		case 1:
+			return elementLabel( n );
+		case 10:
+			return `DOCTYPE: ${ n.n }`;
+		case 7:
+			return `#processing-instruction(${ n.n })`;
+		default:
+			return String( n.n );
+	}
+}
+
+/** Attribute as the DOM reports it: [name, value, namespaceURI, localName, prefix]. */
+function attrParts( a ) {
+	const [ name, value, ns, local, prefix ] = a;
+	return {
+		name: String( name ),
+		value: String( value ),
+		ns: ns ?? null,
+		local: String( local ),
+		prefix: prefix ?? null,
+	};
+}
+
+// ---------------------------------------------------------------- tree view
+
+function makeCode( text, className ) {
+	const c = document.createElement( 'code' );
+	if ( className ) {
+		c.className = className;
+	}
+	c.textContent = text;
+	return c;
+}
+
+function drawTree() {
+	el.tree.replaceChildren();
+	if ( ! lastTree ) {
+		return;
+	}
+	buildList( lastTree.tree.c ?? [], el.tree, [] );
+
+	const notes = [];
+	if ( lastTree.mutated ) {
+		notes.push( 'The DOM changed after the first snapshot. The view shows the current DOM.' );
+	}
+	if ( lastTree.truncated ) {
+		notes.push( 'The tree is too large; only the first 20,000 nodes are shown.' );
+	}
+	setStatus( notes.join( ' ' ), false, Boolean( lastTree.mutated ) );
+}
+
+function setStatus( text, isError = false, isMutated = false ) {
+	el.treeStatus.textContent = text;
+	el.treeStatus.classList.toggle( 'error', isError );
+	el.treeStatus.classList.toggle( 'mutated', isMutated );
+}
+
+function buildList( children, ul, crumbs ) {
+	for ( const n of children ) {
+		const li = document.createElement( 'li' );
+		li.className = `t${ n.t }`;
+		if ( n.m ) {
+			li.classList.add( 'matches-selector' );
+		}
+		const label = nodeLabel( n );
+		const path = [ ...crumbs, show( label ) ];
+		li.title = `(${ path.length }) ${ path.join( ' > ' ) }`;
+
+		if ( n.t === 10 ) {
+			li.append( 'DOCTYPE: ', makeCode( show( n.n ) ) );
+			for ( const [ key, val ] of [
+				[ 'publicId', n.pub ],
+				[ 'systemId', n.sys ],
+			] ) {
+				if ( val ) {
+					li.append( ' ', attributeSpan( key, String( val ), null ) );
+				}
+			}
+		} else if ( n.t === 1 ) {
+			const code = makeCode( show( label ) );
+			code.title = `namespaceURI: ${ n.ns ?? 'null' }`;
+			li.append( code );
+			for ( const a of n.a ?? [] ) {
+				const p = attrParts( a );
+				li.append( ' ', attributeSpan( p.name, p.value, p.ns ) );
+			}
+		} else {
+			const hasValue = typeof n.v === 'string' && n.v !== '';
+			li.append( makeCode( show( label ), hasValue ? 'hasNodeValue' : '' ) );
+			if ( hasValue ) {
+				const pre = document.createElement( 'pre' );
+				pre.className = 'nodeValue';
+				pre.textContent = show( n.v );
+				li.append( pre );
+			}
+		}
+
+		if ( n.sr ) {
+			const sub = document.createElement( 'ul' );
+			sub.className = 'shadow-root';
+			sub.dataset.label = `#shadow-root (${ String( n.sr.mode ) })`;
+			buildList( n.sr.c ?? [], sub, [ ...path, `#shadow-root` ] );
+			li.append( sub );
+		}
+		if ( n.tc ) {
+			const sub = document.createElement( 'ul' );
+			sub.className = 'template';
+			sub.dataset.label = 'content';
+			buildList( n.tc, sub, [ ...path, 'content' ] );
+			li.append( sub );
+		}
+		if ( n.c?.length ) {
+			const sub = document.createElement( 'ul' );
+			buildList( n.c, sub, path );
+			li.append( sub );
+		}
+		ul.append( li );
+	}
+}
+
+/**
+ * The attribute's qualified name as the DOM reports it. A namespaced
+ * attribute is marked and carries its namespaceURI in the hover title, so
+ * xlink:href in the XLink namespace looks different from a plain attribute
+ * named "xlink:href".
+ */
+function attributeSpan( name, value, nsURI ) {
+	const span = document.createElement( 'span' );
+	span.className = 't2';
+	const nameCode = makeCode( show( name ), nsURI ? 'attribute name namespaced' : 'attribute name' );
+	if ( nsURI ) {
+		nameCode.title = `namespaceURI: ${ nsURI }`;
+	}
+	span.append( nameCode, '="', makeCode( show( value ), 'attribute value' ), '"' );
+	return span;
+}
+
+// ---------------------------------------------------------------- text output
+
+/** Box-drawing tree, the same format as html-api-debugger's "Copy tree". */
+function treeAsText( root ) {
+	let text = '';
+	const go = ( children, prepend ) => {
+		children.forEach( ( n, i ) => {
+			const isLast = i === children.length - 1;
+			let line = `${ isLast ? '└' : '├' }─${ show( nodeLabel( n ) ) }`;
+			if ( n.t === 10 ) {
+				if ( n.pub ) {
+					line += ` publicId="${ show( n.pub ) }"`;
+				}
+				if ( n.sys ) {
+					line += ` systemId="${ show( n.sys ) }"`;
+				}
+			}
+			if ( typeof n.v === 'string' && n.v !== '' ) {
+				line += ` ${ show( n.v ) }`;
+			}
+			for ( const a of n.a ?? [] ) {
+				// Namespaced attributes in Clark notation: {namespaceURI}localName.
+				const p = attrParts( a );
+				const attrName = p.ns ? `{${ p.ns }}${ p.local }` : p.name;
+				line += ` ${ show( attrName ) }="${ show( p.value ) }"`;
+			}
+			text += `${ prepend }${ line.replaceAll( '\n', ' ' ) }\n`;
+			const next = `${ prepend }${ isLast ? ' ' : '│' } `;
+			if ( n.sr ) {
+				text += `${ next }#shadow-root (${ n.sr.mode })\n`;
+				go( n.sr.c ?? [], `${ next }  ` );
+			}
+			if ( n.tc ) {
+				go( n.tc, next );
+			}
+			if ( n.c?.length ) {
+				go( n.c, next );
+			}
+		} );
+	};
+	go( root.c ?? [], '' );
+	return text;
+}
+
+/**
+ * The web-platform-tests tree construction format: the "#document" section of
+ * the .dat files in wpt/html/syntax/parsing/resources (formerly
+ * html5lib-tests). This follows serializeTree() in resources/test.js there,
+ * including root.normalize(): adjacent text nodes are joined, as the test
+ * harness does before comparing.
+ */
+const WPT_NS_PREFIX = {
+	'http://www.w3.org/2000/svg': 'svg',
+	'http://www.w3.org/1998/Math/MathML': 'math',
+	'http://www.w3.org/1999/xlink': 'xlink',
+	'http://www.w3.org/XML/1998/namespace': 'xml',
+	'http://www.w3.org/2000/xmlns/': 'xmlns',
+};
+
+function treeAsWpt( root ) {
+	const lines = [ '#document' ];
+	const go = ( children, depth ) => {
+		const pad = ' '.repeat( 2 * depth - 1 );
+		const innerPad = ' '.repeat( 2 * depth + 1 );
+		for ( let i = 0; i < children.length; i++ ) {
+			const n = children[ i ];
+			switch ( n.t ) {
+				case 10:
+					if ( ! n.n ) {
+						lines.push( `|${ pad }<!DOCTYPE >` );
+					} else if ( n.pub || n.sys ) {
+						lines.push( `|${ pad }<!DOCTYPE ${ n.n } "${ n.pub }" "${ n.sys }">` );
+					} else {
+						lines.push( `|${ pad }<!DOCTYPE ${ n.n }>` );
+					}
+					break;
+				case 1: {
+					const tag =
+						n.ns && n.ns !== NS.html
+							? `${ WPT_NS_PREFIX[ n.ns ] ?? `{${ n.ns }}` } ${ n.ln }`
+							: n.ln;
+					lines.push( `|${ pad }<${ tag }>` );
+					const attrs = ( n.a ?? [] )
+						.map( attrParts )
+						.map( ( p ) => [
+							p.ns ? `${ WPT_NS_PREFIX[ p.ns ] ?? `{${ p.ns }}` } ${ p.local }` : p.local,
+							p.value,
+						] )
+						.sort( ( x, y ) => ( x[ 0 ] === y[ 0 ] ? 0 : x[ 0 ] > y[ 0 ] ? 1 : -1 ) );
+					for ( const [ name, value ] of attrs ) {
+						lines.push( `|${ innerPad }${ name }="${ value }"` );
+					}
+					if ( n.tc ) {
+						lines.push( `|${ innerPad }content` );
+						go( n.tc, depth + 2 );
+					}
+					break;
+				}
+				case 3: {
+					// normalize(): join a run of adjacent text nodes; drop empty ones.
+					let text = n.v ?? '';
+					while ( children[ i + 1 ]?.t === 3 ) {
+						i += 1;
+						text += children[ i ].v ?? '';
+					}
+					if ( text !== '' ) {
+						lines.push( `|${ pad }"${ text }"` );
+					}
+					break;
+				}
+				case 8:
+					lines.push( `|${ pad }<!-- ${ n.v } -->` );
+					break;
+				case 7:
+					lines.push( `|${ pad }<?${ n.n } ${ n.v ?? '' }?>` );
+					break;
+			}
+			if ( n.t !== 3 && n.c?.length ) {
+				go( n.c, depth + 1 );
+			}
+		}
+	};
+	go( root.c ?? [], 1 );
+	return `${ lines.join( '\n' ) }\n`;
+}
+
+// ---------------------------------------------------------------- document info
+
+function drawInfo() {
+	const info = lastTree?.info;
+	el.docInfo.replaceChildren();
+	if ( ! info ) {
+		return;
+	}
+	const rows = [
+		[ 'compatMode', info.compatMode ],
+		[ 'Title', info.title ],
+		[ 'DOCTYPE name', info.doctype ? info.doctype.name : '(none)' ],
+		[ 'publicId', info.doctype?.publicId ],
+		[ 'systemId', info.doctype?.systemId ],
+		[ 'readyState', info.readyState ],
+	];
+	for ( const [ term, value ] of rows ) {
+		if ( value === undefined || value === null || ( value === '' && term !== 'Title' ) ) {
+			continue;
+		}
+		const dt = document.createElement( 'dt' );
+		dt.textContent = term;
+		const dd = document.createElement( 'dd' );
+		dd.append( makeCode( show( value ) ) );
+		el.docInfo.append( dt, dd );
+	}
+}
+
+// ---------------------------------------------------------------- log
+
+function appendLog( level, text ) {
+	if ( el.log.childElementCount >= MAX_LOG_ENTRIES ) {
+		el.log.firstElementChild?.remove();
+	}
+	const li = document.createElement( 'li' );
+	li.className = `log-${ level.replace( /[^a-z]/g, '' ) }`;
+	if ( level !== 'w' ) {
+		const badge = document.createElement( 'span' );
+		badge.className = 'level';
+		badge.textContent = level;
+		li.append( badge, ' ' );
+	}
+	const pre = document.createElement( 'span' );
+	pre.className = 'text';
+	pre.textContent = show( text );
+	li.append( pre );
+	el.log.append( li );
+	el.log.scrollTop = el.log.scrollHeight;
+}
+
+// ---------------------------------------------------------------- selector
+
+function validateSelector( value ) {
+	if ( ! value ) {
+		return null;
+	}
+	try {
+		document.createDocumentFragment().querySelector( value );
+		return null;
+	} catch ( e ) {
+		if ( e instanceof DOMException && e.name === 'SyntaxError' ) {
+			return `Invalid selector: ${ value }`;
+		}
+		throw e;
+	}
+}
+
+function applySelector() {
+	const value = el.selector.value.trim();
+	const error = validateSelector( value );
+	el.selectorError.hidden = ! error;
+	el.selectorError.textContent = error ?? '';
+	el.selector.setAttribute( 'aria-invalid', error ? 'true' : 'false' );
+	state.selector = error ? '' : value;
+	writeURL();
+	if ( current?.ready ) {
+		current.frame.contentWindow?.postMessage( { type: 'options', id: current.id, selector: state.selector }, '*' );
+	}
+}
+
+// ---------------------------------------------------------------- clipboard
+
+async function copy( button, text ) {
+	const original = button.textContent;
+	try {
+		await navigator.clipboard.writeText( text );
+		button.textContent = 'Copied';
+	} catch {
+		button.textContent = 'Copy failed';
+	}
+	setTimeout( () => {
+		button.textContent = original;
+	}, 1500 );
+}
+
+// ---------------------------------------------------------------- wiring
+
+function init() {
+	const storedInvisible = storageGet( 'showInvisible' );
+	state.showInvisible = storedInvisible === '1';
+	readURL();
+
+	el.input.value = state.html;
+	el.selector.value = state.selector;
+	el.showInvisible.checked = state.showInvisible;
+	applySelectorError();
+	writeURL();
+
+	el.input.addEventListener( 'input', () => {
+		state.html = el.input.value;
+		writeURL();
+		if ( el.autorun.checked ) {
+			scheduleRender();
+		}
+	} );
+	el.input.addEventListener( 'keydown', ( e ) => {
+		if ( e.key === 'Enter' && ( e.ctrlKey || e.metaKey ) ) {
+			e.preventDefault();
+			render();
+		}
+	} );
+	el.run.addEventListener( 'click', render );
+	el.autorun.addEventListener( 'change', () => {
+		storageSet( 'manual', el.autorun.checked ? null : '1' );
+	} );
+	el.autorun.checked = storageGet( 'manual' ) !== '1';
+
+	el.showInvisible.addEventListener( 'change', () => {
+		state.showInvisible = el.showInvisible.checked;
+		storageSet( 'showInvisible', state.showInvisible ? '1' : null );
+		writeURL();
+		drawTree();
+		drawInfo();
+	} );
+	el.selector.addEventListener( 'input', applySelector );
+
+	el.copyLink.addEventListener( 'click', () => copy( el.copyLink, location.href ) );
+	el.copyTree.addEventListener( 'click', () => {
+		if ( lastTree ) {
+			copy( el.copyTree, treeAsText( lastTree.tree ) );
+		}
+	} );
+	el.copyWpt.addEventListener( 'click', () => {
+		if ( lastTree ) {
+			copy( el.copyWpt, treeAsWpt( lastTree.tree ) );
+		}
+	} );
+	el.clearLog.addEventListener( 'click', () => el.log.replaceChildren() );
+
+	render();
+}
+
+function applySelectorError() {
+	const error = validateSelector( state.selector );
+	el.selectorError.hidden = ! error;
+	el.selectorError.textContent = error ?? '';
+	if ( error ) {
+		state.selector = '';
+	}
+}
+
+init();
