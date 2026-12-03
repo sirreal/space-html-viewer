@@ -11,7 +11,7 @@
  *
  * Protocol (all through postMessage):
  *   frame → parent  {type:"ready"}
- *   parent → frame  {type:"render", id, html, selector}
+ *   parent → frame  {type:"render", id, html, selector, scripting}
  *   frame → parent  {type:"tree", id, tree, info, mutated, truncated}
  *   frame → parent  {type:"log", id, level, text}
  *   parent → frame  {type:"options", id, selector}
@@ -24,6 +24,15 @@
  * Hixie's viewer and html-api-debugger do it. document.open() keeps the
  * Window, so w() survives, but it erases every event listener, so the
  * listeners are installed again after each open() call.
+ *
+ * With scripting off, the markup goes into a nested
+ * <iframe sandbox="allow-same-origin"> instead. Without allow-scripts,
+ * scripting is disabled for that document, so its parser runs with the
+ * scripting flag off. This script writes and reads it from outside, which
+ * needs the two documents to share an origin, so the parent adds
+ * allow-same-origin to this frame's sandbox too. This frame's origin is
+ * still opaque: a data: document gets a new opaque origin whatever its
+ * sandbox says.
  */
 ( () => {
 	'use strict';
@@ -73,6 +82,10 @@
 	const docCompatMode = getter( Document.prototype, 'compatMode' );
 	const docTitle = getter( Document.prototype, 'title' );
 	const docReadyState = getter( Document.prototype, 'readyState' );
+	const docCreateElement = method( Document.prototype, 'createElement' );
+	const elSetAttribute = method( Element.prototype, 'setAttribute' );
+	const nodeReplaceChildren = method( Element.prototype, 'replaceChildren' );
+	const frameContentDocument = getter( HTMLIFrameElement.prototype, 'contentDocument' );
 	const docOpen = method( Document.prototype, 'open' );
 	const docWrite = method( Document.prototype, 'write' );
 	const docClose = method( Document.prototype, 'close' );
@@ -91,6 +104,9 @@
 
 	let runId = null;
 	let selector = '';
+	// The document the markup was written into: this one, or the nested
+	// scripting-off frame's.
+	let target = document;
 	let mutated = false;
 	let sendScheduled = false;
 
@@ -186,21 +202,21 @@
 	}
 
 	function documentInfo() {
-		const dt = docDoctype( document );
+		const dt = docDoctype( target );
 		return {
-			compatMode: docCompatMode( document ),
-			title: docTitle( document ),
+			compatMode: docCompatMode( target ),
+			title: docTitle( target ),
 			doctype: dt
 				? { name: doctypeName( dt ), publicId: doctypePublicId( dt ), systemId: doctypeSystemId( dt ) }
 				: null,
-			readyState: docReadyState( document ),
+			readyState: docReadyState( target ),
 		};
 	}
 
 	function send() {
 		sendScheduled = false;
 		moTakeRecords( observer );
-		const { tree, truncated } = serialize( document );
+		const { tree, truncated } = serialize( target );
 		postMessage( { type: 'tree', id: runId, tree, info: documentInfo(), mutated, truncated } );
 	}
 
@@ -272,6 +288,11 @@
 		selector = typeof msg.selector === 'string' ? msg.selector : '';
 		const html = String( msg.html );
 
+		if ( msg.scripting === false ) {
+			renderScriptingOff( html );
+			return;
+		}
+
 		docOpen( document );
 		installListeners();
 		try {
@@ -282,6 +303,41 @@
 		}
 
 		moObserve( observer, document, observerOptions );
+		send();
+	}
+
+	function renderScriptingOff( html ) {
+		addListener( window, 'error', ( e ) => {
+			log( 'error', [ `Viewer error: ${ e.error !== undefined ? format( e.error ) : e.message }` ] );
+		} );
+
+		// Make the nested frame fill this one.
+		const style = docCreateElement( document, 'style' );
+		style.textContent =
+			'html,body{margin:0;height:100%}iframe{display:block;width:100%;height:100%;border:0}';
+		const frame = docCreateElement( document, 'iframe' );
+		elSetAttribute( frame, 'sandbox', 'allow-same-origin' );
+		elSetAttribute( frame, 'title', 'Rendered view, scripting off' );
+		nodeReplaceChildren( document.body, style, frame );
+
+		target = frameContentDocument( frame );
+		if ( ! target ) {
+			target = document;
+			log( 'error', [ 'Viewer error: the scripting-off frame is not readable.' ] );
+			send();
+			return;
+		}
+		try {
+			docOpen( target );
+			docWrite( target, html );
+			docClose( target );
+		} catch ( e ) {
+			log( 'error', [ `Viewer error: ${ format( e ) }` ] );
+		}
+
+		moObserve( observer, target, observerOptions );
+		addListener( target, 'DOMContentLoaded', scheduleSend );
+		addListener( frame, 'load', scheduleSend );
 		send();
 	}
 

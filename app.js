@@ -1,14 +1,21 @@
 // Live DOM Viewer: parent page.
 //
 // The test markup runs in a data: URL document built from frame.js, loaded
-// in a sandboxed iframe without allow-same-origin, so it has an opaque origin.
-// No HTTP response is involved, so platform framing headers and the private
-// Space access gate can't block it. This page never reads the frame's DOM.
-// The frame serializes its own tree and posts it here, and everything it
-// sends is rendered with textContent, never as markup.
+// in a sandboxed iframe. A data: document has an opaque origin, so the frame
+// can't reach this page, its cookies or its storage. No HTTP response is
+// involved, so platform framing headers and the private Space access gate
+// can't block it. This page never reads the frame's DOM. The frame serializes
+// its own tree and posts it here, and everything it sends is rendered with
+// textContent, never as markup.
+//
+// With scripting off, the frame writes the markup into a nested frame that
+// has no allow-scripts. Reading that nested document needs allow-same-origin
+// on the outer frame as well; its origin stays opaque because it is a data:
+// document.
 
 const FRAME_SCRIPT_URL = new URL( 'frame.js', import.meta.url );
 const FRAME_SANDBOX = 'allow-scripts allow-forms allow-modals';
+const FRAME_SANDBOX_SCRIPTING_OFF = `${ FRAME_SANDBOX } allow-same-origin`;
 const DEBOUNCE_MS = 150;
 const FRAME_TIMEOUT_MS = 8000;
 const MAX_LOG_ENTRIES = 2000;
@@ -23,6 +30,8 @@ const $ = ( id ) => /** @type {any} */ ( document.getElementById( id ) );
 const el = {
 	input: $( 'input-html' ),
 	autorun: $( 'autorun' ),
+	scripting: $( 'scripting' ),
+	logHint: $( 'log-hint' ),
 	run: $( 'run' ),
 	copyLink: $( 'copy-link' ),
 	copyTree: $( 'copy-tree' ),
@@ -42,6 +51,7 @@ const state = {
 	html: '',
 	selector: '',
 	showInvisible: false,
+	scripting: true,
 };
 
 /** @type {{frame: HTMLIFrameElement, id: number, ready: boolean, timer: number}|null} */
@@ -95,7 +105,7 @@ function storageSet( key, value ) {
 
 // The markup is the whole query string, percent-encoded, the same format as
 // Hixie's viewer: ?%3C!DOCTYPE%20html%3E. Links work in both directions.
-// Viewer options go in the fragment: #selector=…&invisible
+// Viewer options go in the fragment: #selector=…&invisible&scripting=off
 function readURL() {
 	const raw = location.search.slice( 1 );
 	if ( raw ) {
@@ -112,6 +122,7 @@ function readURL() {
 	if ( opts.has( 'invisible' ) ) {
 		state.showInvisible = true;
 	}
+	state.scripting = opts.get( 'scripting' ) !== 'off';
 }
 
 function writeURL() {
@@ -123,6 +134,9 @@ function writeURL() {
 	}
 	if ( state.showInvisible ) {
 		opts.push( 'invisible' );
+	}
+	if ( ! state.scripting ) {
+		opts.push( 'scripting=off' );
 	}
 	u.hash = opts.join( '&' );
 	history.replaceState( null, '', u );
@@ -153,7 +167,7 @@ async function render() {
 
 	const frame = document.createElement( 'iframe' );
 	// The sandbox attribute must be set before the frame navigates.
-	frame.setAttribute( 'sandbox', FRAME_SANDBOX );
+	frame.setAttribute( 'sandbox', state.scripting ? FRAME_SANDBOX : FRAME_SANDBOX_SCRIPTING_OFF );
 	frame.title = 'Rendered view';
 	frame.src = frameUrl;
 
@@ -195,6 +209,7 @@ window.addEventListener( 'message', ( e ) => {
 				id: run.id,
 				html: state.html,
 				selector: state.selector,
+				scripting: state.scripting,
 			},
 			'*',
 		);
@@ -301,6 +316,9 @@ function drawTree() {
 	buildList( lastTree.tree.c ?? [], el.tree, [] );
 
 	const notes = [];
+	if ( ! state.scripting ) {
+		notes.push( 'Parsed with scripting disabled.' );
+	}
 	if ( lastTree.mutated ) {
 		notes.push( 'The DOM changed after the first snapshot. The view shows the current DOM.' );
 	}
@@ -627,6 +645,8 @@ function init() {
 	el.input.value = state.html;
 	el.selector.value = state.selector;
 	el.showInvisible.checked = state.showInvisible;
+	el.scripting.checked = state.scripting;
+	updateLogHint();
 	applySelectorError();
 	writeURL();
 
@@ -644,6 +664,12 @@ function init() {
 		}
 	} );
 	el.run.addEventListener( 'click', render );
+	el.scripting.addEventListener( 'change', () => {
+		state.scripting = el.scripting.checked;
+		updateLogHint();
+		writeURL();
+		render();
+	} );
 	el.autorun.addEventListener( 'change', () => {
 		storageSet( 'manual', el.autorun.checked ? null : '1' );
 	} );
@@ -672,6 +698,21 @@ function init() {
 	el.clearLog.addEventListener( 'click', () => el.log.replaceChildren() );
 
 	render();
+}
+
+function updateLogHint() {
+	el.logHint.textContent = state.scripting
+		? ''
+		: 'Scripting is off: test scripts don\'t run, so w() and console output never appear. Viewer errors still show here.';
+	if ( state.scripting ) {
+		el.logHint.append(
+			'Call ',
+			makeCode( 'w(s)' ),
+			' from the test page to print here. ',
+			makeCode( 'console' ),
+			' calls and uncaught errors show up too.',
+		);
+	}
 }
 
 function applySelectorError() {

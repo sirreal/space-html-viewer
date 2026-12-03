@@ -25,6 +25,7 @@
 		<div class="section-head">
 			<h2 id="markup-heading"><label for="input-html">Markup to test</label></h2>
 			<div class="controls">
+				<label title="Parse and render with the HTML parser's scripting flag on or off"><input type="checkbox" id="scripting" checked> Scripting</label>
 				<label><input type="checkbox" id="autorun" checked> Update as you type</label>
 				<button type="button" id="run" title="Ctrl+Enter or ⌘+Enter">Run</button>
 			</div>
@@ -65,7 +66,7 @@
 						<button type="button" id="clear-log">Clear</button>
 					</div>
 				</div>
-				<p class="hint">Call <code>w(s)</code> from the test page to print here. <code>console</code> calls and uncaught errors show up too.</p>
+				<p class="hint" id="log-hint">Call <code>w(s)</code> from the test page to print here. <code>console</code> calls and uncaught errors show up too.</p>
 				<ol id="log" class="log-list" aria-live="polite"></ol>
 			</section>
 
