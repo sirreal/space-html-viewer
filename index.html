@@ -16,9 +16,14 @@
 <header class="site-header">
 	<h1>Live DOM Viewer</h1>
 	<div class="actions">
-		<button type="button" id="copy-link">Copy link</button>
+		<button type="button" id="copy-link" aria-describedby="copy-link-warning">Copy link</button>
+		<a class="button" id="open-hixie" href="https://software.hixie.ch/utilities/js/live-dom-viewer/" target="_blank" title="Open this markup in Ian Hickson's Live DOM Viewer" aria-describedby="open-hixie-warning">Open in Hixie's viewer</a>
 	</div>
 </header>
+<div class="link-warnings" role="status">
+	<p id="copy-link-warning" class="link-warning"></p>
+	<p id="open-hixie-warning" class="link-warning"></p>
+</div>
 
 <main>
 	<section class="markup" aria-labelledby="markup-heading">

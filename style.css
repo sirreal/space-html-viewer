@@ -167,7 +167,8 @@ section {
 }
 
 button,
-select {
+select,
+.button {
 	font: inherit;
 	font-size: 0.875rem;
 	color: var(--text);
@@ -179,8 +180,58 @@ select {
 	cursor: pointer;
 }
 
-button:hover {
+button:hover,
+.button:hover {
 	border-color: var(--muted);
+}
+
+.button {
+	display: inline-flex;
+	align-items: center;
+	text-decoration: none;
+}
+
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4rem;
+}
+
+.over-limit,
+.over-limit:hover {
+	border-color: var(--warn-fg);
+	background: var(--warn-bg);
+	color: var(--warn-fg);
+}
+
+.over-limit::before,
+.link-warning::before {
+	content: "⚠" / "";
+	margin-inline-end: 0.3em;
+}
+
+.link-warnings {
+	display: grid;
+	gap: 0.25rem;
+	justify-items: end;
+	padding: 0 clamp(0.75rem, 2vw, 1.5rem);
+}
+
+.link-warnings:has(.link-warning:not(:empty)) {
+	padding-top: 0.5rem;
+}
+
+.link-warning:empty {
+	display: none;
+}
+
+.link-warning {
+	margin: 0;
+	padding: 0.25rem 0.6rem;
+	border-radius: 4px;
+	font-size: 0.8125rem;
+	background: var(--warn-bg);
+	color: var(--warn-fg);
 }
 
 label {
@@ -528,7 +579,8 @@ footer p {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-	button {
+	button,
+	.button {
 		transition: border-color 120ms ease;
 	}
 }
