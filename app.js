@@ -36,7 +36,9 @@ const el = {
 	logHint: $( 'log-hint' ),
 	run: $( 'run' ),
 	copyLink: $( 'copy-link' ),
+	copyLinkWarning: $( 'copy-link-warning' ),
 	openHixie: $( 'open-hixie' ),
+	openHixieWarning: $( 'open-hixie-warning' ),
 	copyTree: $( 'copy-tree' ),
 	copyWpt: $( 'copy-wpt' ),
 	showInvisible: $( 'show-invisible' ),
@@ -106,45 +108,58 @@ function storageSet( key, value ) {
 
 // ---------------------------------------------------------------- URL state
 
-// The markup is the whole query string, percent-encoded, the same format as
-// Hixie's viewer: ?%3C!DOCTYPE%20html%3E. Links work in both directions.
-// Viewer options go in the fragment: #selector=…&invisible&scripting=off
+// All state lives in the fragment, which the browser never sends to the
+// server: #selector=…&invisible&scripting=off&html=…
+// Browsers still cap total URL length. Firefox rejects URLs over 1 MiB
+// (network.standard-url.max-length); Chrome over 2 MiB.
+const URL_LIMIT = 1024 * 1024;
+// Hixie's viewer takes the markup as its query string, which is sent to his
+// server. 8 KiB is a common server request-line limit (Apache, nginx).
+const HIXIE_URL_LIMIT = 8 * 1024;
+
 function readURL() {
-	const raw = location.search.slice( 1 );
-	if ( raw ) {
-		try {
-			state.html = decodeURIComponent( raw );
-		} catch {
-			state.html = unescape( raw );
-		}
-	} else {
-		state.html = DEFAULT_MARKUP;
-	}
-	const opts = new URLSearchParams( location.hash.slice( 1 ) );
-	state.selector = opts.get( 'selector' ) ?? '';
-	if ( opts.has( 'invisible' ) ) {
+	const params = new URLSearchParams( location.hash.slice( 1 ) );
+	state.html = params.get( 'html' ) ?? DEFAULT_MARKUP;
+	state.selector = params.get( 'selector' ) ?? '';
+	if ( params.has( 'invisible' ) ) {
 		state.showInvisible = true;
 	}
-	state.scripting = opts.get( 'scripting' ) !== 'off';
+	state.scripting = params.get( 'scripting' ) !== 'off';
 }
 
 function writeURL() {
-	const search = state.html ? `?${ encodeURIComponent( state.html ) }` : '';
-	el.openHixie.href = HIXIE_VIEWER + search;
-	const u = new URL( location.href );
-	u.search = search;
-	const opts = [];
+	// encodeURIComponent throws on lone surrogates. Replace them with U+FFFD,
+	// as URLSearchParams would.
+	const html = encodeURIComponent( state.html.toWellFormed() );
+	const parts = [];
 	if ( state.selector ) {
-		opts.push( `selector=${ encodeURIComponent( state.selector ) }` );
+		parts.push( `selector=${ encodeURIComponent( state.selector.toWellFormed() ) }` );
 	}
 	if ( state.showInvisible ) {
-		opts.push( 'invisible' );
+		parts.push( 'invisible' );
 	}
 	if ( ! state.scripting ) {
-		opts.push( 'scripting=off' );
+		parts.push( 'scripting=off' );
 	}
-	u.hash = opts.join( '&' );
+	parts.push( `html=${ html }` );
+	const u = new URL( location.href );
+	u.search = '';
+	u.hash = parts.join( '&' );
 	history.replaceState( null, '', u );
+	el.openHixie.href = HIXIE_VIEWER + ( html ? `?${ html }` : '' );
+
+	// Messages change only when a limit is crossed, so the live region
+	// doesn't announce every keystroke.
+	warnLength( el.copyLink, el.copyLinkWarning, u.href.length > URL_LIMIT, 'Link is over 1 MiB. Firefox rejects URLs that long; Chrome allows up to 2 MiB.' );
+	warnLength( el.openHixie, el.openHixieWarning, el.openHixie.href.length > HIXIE_URL_LIMIT, 'Hixie link is over 8 KiB, a common server limit. His server may reject it.' );
+}
+
+function warnLength( control, warning, over, message ) {
+	control.classList.toggle( 'over-limit', over );
+	const text = over ? message : '';
+	if ( warning.textContent !== text ) {
+		warning.textContent = text;
+	}
 }
 
 // ---------------------------------------------------------------- rendering
@@ -642,9 +657,8 @@ async function copy( button, text ) {
 
 // ---------------------------------------------------------------- wiring
 
-function init() {
-	const storedInvisible = storageGet( 'showInvisible' );
-	state.showInvisible = storedInvisible === '1';
+function loadState() {
+	state.showInvisible = storageGet( 'showInvisible' ) === '1';
 	readURL();
 
 	el.input.value = state.html;
@@ -654,6 +668,16 @@ function init() {
 	updateLogHint();
 	applySelectorError();
 	writeURL();
+}
+
+function init() {
+	loadState();
+	// replaceState doesn't fire this; it fires for edits to the address bar
+	// and for links to this page followed from this page.
+	window.addEventListener( 'hashchange', () => {
+		loadState();
+		render();
+	} );
 
 	el.input.addEventListener( 'input', () => {
 		state.html = el.input.value;
