@@ -167,7 +167,8 @@ section {
 }
 
 button,
-select {
+select,
+.button {
 	font: inherit;
 	font-size: 0.875rem;
 	color: var(--text);
@@ -179,8 +180,21 @@ select {
 	cursor: pointer;
 }
 
-button:hover {
+button:hover,
+.button:hover {
 	border-color: var(--muted);
+}
+
+.button {
+	display: inline-flex;
+	align-items: center;
+	text-decoration: none;
+}
+
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4rem;
 }
 
 label {
@@ -528,7 +542,8 @@ footer p {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-	button {
+	button,
+	.button {
 		transition: border-color 120ms ease;
 	}
 }

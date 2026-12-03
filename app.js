@@ -25,6 +25,8 @@ const DEFAULT_MARKUP = `<!DOCTYPE html>
 <script>w(document.querySelector('p').nextSibling.nodeName)</script>
 `;
 const STORAGE_PREFIX = 'live-dom-viewer-';
+// Reads the whole query string as markup with decodeURIComponent.
+const HIXIE_VIEWER = 'https://software.hixie.ch/utilities/js/live-dom-viewer/';
 
 const $ = ( id ) => /** @type {any} */ ( document.getElementById( id ) );
 const el = {
@@ -34,6 +36,7 @@ const el = {
 	logHint: $( 'log-hint' ),
 	run: $( 'run' ),
 	copyLink: $( 'copy-link' ),
+	openHixie: $( 'open-hixie' ),
 	copyTree: $( 'copy-tree' ),
 	copyWpt: $( 'copy-wpt' ),
 	showInvisible: $( 'show-invisible' ),
@@ -126,8 +129,10 @@ function readURL() {
 }
 
 function writeURL() {
+	const search = state.html ? `?${ encodeURIComponent( state.html ) }` : '';
+	el.openHixie.href = HIXIE_VIEWER + search;
 	const u = new URL( location.href );
-	u.search = state.html ? `?${ encodeURIComponent( state.html ) }` : '';
+	u.search = search;
 	const opts = [];
 	if ( state.selector ) {
 		opts.push( `selector=${ encodeURIComponent( state.selector ) }` );
