@@ -194,7 +194,22 @@ button:hover,
 .actions {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 0.4rem;
+	align-items: center;
+	gap: 0.4rem 0.9rem;
+}
+
+.quiet-link {
+	font-size: 0.8125rem;
+	color: var(--muted);
+}
+
+.quiet-link:hover {
+	color: var(--text);
+}
+
+.quiet-link.over-limit {
+	padding: 0.1rem 0.3rem;
+	border-radius: 4px;
 }
 
 .over-limit,
@@ -557,6 +572,8 @@ summary {
 }
 
 footer {
+	display: grid;
+	gap: 0.5rem;
 	padding: 1rem clamp(0.75rem, 2vw, 1.5rem) 2rem;
 	color: var(--muted);
 	font-size: 0.8125rem;
