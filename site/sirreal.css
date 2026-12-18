@@ -35,7 +35,6 @@ body {
 main { font-size: 1.125rem; }
 p { max-width: 65ch; overflow-wrap: anywhere; }
 h1, h2 { line-height: 1.15; text-wrap: balance; }
-h1 { margin: 0.5em 0; font-size: 2rem; text-align: center; }
 h2 { margin: 0 0 0.4em; font-size: 1.5rem; }
 
 a { color: var(--link); text-decoration: underline; }
@@ -49,6 +48,47 @@ a:visited { color: #500080; }
 	z-index: 20;
 	padding: 0.5em 1em;
 	background: #fff;
+}
+
+.site-header {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 0.4rem 0.625rem;
+	padding-bottom: 0.5rem;
+	margin-bottom: 0.875rem;
+	border-bottom: 1px solid #888;
+}
+
+.site-nav { grid-column: 1 / -1; }
+
+.site-header h1 {
+	margin: 0;
+	font-size: 1.5rem;
+	overflow-wrap: anywhere;
+}
+
+.site-actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: end;
+	gap: 0.4rem;
+	max-width: 50vw;
+}
+
+.site-actions button { min-height: 2rem; }
+
+@media (max-width: 25rem) {
+	.site-actions button { padding-inline: 0.3em; }
+}
+
+@media (min-width: 60rem) {
+	.site-header {
+		grid-template-columns: 1fr auto 1fr;
+		column-gap: 1.5rem;
+	}
+	.site-nav { grid-column: 1; }
+	.site-header h1 { font-size: 1.75rem; text-align: center; }
 }
 
 .site-nav ul {

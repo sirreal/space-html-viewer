@@ -15,7 +15,7 @@
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <a class="skip" href="#dom-view-heading">Skip to DOM view</a>
-<header>
+<header class="site-header">
 	<nav class="site-nav" aria-label="sirre.al">
 		<ul>
 			<li><b><a class="globe" href="https://sirre.al/" rel="home">sirre.al</a></b></li>
@@ -24,19 +24,14 @@
 			<li><a href="https://sirre.al/fun/">Fun</a></li>
 		</ul>
 	</nav>
-	<hr>
-</header>
-
-<main id="main" tabindex="-1">
-	<h1>Live DOM Viewer</h1>
-	<div class="actions">
-		<a id="open-hixie" href="https://software.hixie.ch/utilities/js/live-dom-viewer/" target="_blank" title="Open this markup in Ian Hickson's Live DOM Viewer" aria-describedby="open-hixie-warning">Open in Hixie's viewer</a>
+	<h1 id="tool-title">Live DOM Viewer</h1>
+	<div class="site-actions">
 		<button type="button" id="copy-link" aria-describedby="copy-link-warning">Copy link</button>
 	</div>
-	<div class="link-warnings" role="status">
-		<p id="copy-link-warning" class="link-warning"></p>
-		<p id="open-hixie-warning" class="link-warning"></p>
-	</div>
+</header>
+
+<main id="main" tabindex="-1" aria-labelledby="tool-title">
+	<p id="copy-link-warning" role="status" class="link-warning"></p>
 
 	<section class="markup" aria-labelledby="markup-heading">
 		<div class="section-head">
@@ -96,7 +91,8 @@
 </main>
 
 <footer>
-	<p>Based on the <a href="https://software.hixie.ch/utilities/js/live-dom-viewer/">Live DOM Viewer</a> by Ian Hickson.</p>
+	<p>Based on the <a href="https://software.hixie.ch/utilities/js/live-dom-viewer/">Live DOM Viewer</a> by Ian Hickson. <a id="open-hixie" href="https://software.hixie.ch/utilities/js/live-dom-viewer/" target="_blank" title="Open this markup in Ian Hickson's Live DOM Viewer" aria-describedby="open-hixie-warning">Open in Hixie's viewer</a></p>
+	<p id="open-hixie-warning" role="status" class="link-warning"></p>
 	<p class="made-with">
 		<a href="https://spacefast.com/">
 			<img src="assets/made-with-spacefast-black.svg" alt="Made with Spacefast" width="172" height="14">
