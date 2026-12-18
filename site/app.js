@@ -671,6 +671,14 @@ function loadState() {
 }
 
 function init() {
+	// The fragment stores the document and settings.
+	for ( const link of document.querySelectorAll( 'a.skip' ) ) {
+		link.addEventListener( 'click', ( event ) => {
+			event.preventDefault();
+			document.querySelector( link.hash ).focus();
+		} );
+	}
+
 	loadState();
 	// replaceState doesn't fire this; it fires for edits to the address bar
 	// and for links to this page followed from this page.
