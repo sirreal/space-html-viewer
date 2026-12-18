@@ -118,6 +118,8 @@ test( 'skipping to the DOM keeps the document and settings', async ( { page } ) 
 	await tree( page ).toContain( 'Example' );
 	const url = page.url();
 	await page.keyboard.press( 'Tab' );
+	await expect( page.locator( '.skip' ).first() ).toBeFocused();
+	await page.keyboard.press( 'Tab' );
 	await page.keyboard.press( 'Enter' );
 	await expect( page.locator( '#dom-view-heading' ) ).toBeFocused();
 	await expect( page ).toHaveURL( url );
