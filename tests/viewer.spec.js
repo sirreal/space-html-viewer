@@ -112,3 +112,14 @@ test( 'changing the fragment re-renders', async ( { page } ) => {
 	await tree( page ).toContain( '    B\n      #text "hc"' );
 	await expect( page.locator( '#input-html' ) ).toHaveValue( '<b>hc</b>' );
 } );
+
+test( 'skipping to the DOM keeps the document and settings', async ( { page } ) => {
+	await page.goto( at( '<p>Example', 'selector=p&scripting=off&' ) );
+	await tree( page ).toContain( 'Example' );
+	const url = page.url();
+	await page.keyboard.press( 'Tab' );
+	await page.keyboard.press( 'Enter' );
+	await expect( page.locator( '#dom-view-heading' ) ).toBeFocused();
+	await expect( page ).toHaveURL( url );
+	await tree( page ).toContain( 'Example' );
+} );
