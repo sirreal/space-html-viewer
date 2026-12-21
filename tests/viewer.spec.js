@@ -131,5 +131,7 @@ test( 'links to sirre.al, Spacefast and the project repository', async ( { page 
 	await expect( page.getByRole( 'link', { name: 'sirre.al' } ) ).toHaveAttribute( 'href', 'https://sirre.al/' );
 	const footer = page.getByRole( 'contentinfo' );
 	await expect( footer.getByRole( 'link', { name: 'Made with Spacefast' } ) ).toHaveAttribute( 'href', 'https://spacefast.com/' );
-	await expect( footer.getByRole( 'link', { name: 'GitHub' } ) ).toHaveAttribute( 'href', 'https://github.com/sirreal/space-html-viewer' );
+	const github = footer.getByRole( 'link', { name: 'GitHub', exact: true } );
+	await expect( github ).toHaveAttribute( 'href', 'https://github.com/sirreal/space-html-viewer' );
+	await expect( github.locator( 'svg[aria-hidden="true"]' ) ).toBeVisible();
 } );

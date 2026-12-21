@@ -177,3 +177,14 @@ a:visited { color: #500080; }
 	max-width: 100%;
 	height: auto;
 }
+
+.project-links .github {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	min-height: 2rem;
+}
+
+.project-links .github svg {
+	fill: #000;
+}
