@@ -404,17 +404,6 @@ footer p {
 	max-width: 65ch;
 }
 
-.made-with a {
-	display: inline-block;
-	padding: 0.25rem 0;
-}
-
-.made-with img {
-	display: block;
-	width: 172px;
-	height: auto;
-}
-
 @media (max-width: 25rem) {
 	.markup .controls { gap: 0.4rem; }
 	.markup .controls button { padding-inline: 0.4em; }
