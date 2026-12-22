@@ -19,11 +19,7 @@ const FRAME_SANDBOX_SCRIPTING_OFF = `${ FRAME_SANDBOX } allow-same-origin`;
 const DEBOUNCE_MS = 150;
 const FRAME_TIMEOUT_MS = 8000;
 const MAX_LOG_ENTRIES = 2000;
-const DEFAULT_MARKUP = `<!DOCTYPE html>
-<title>Test</title>
-<p>Hello<table><tr><td>world</table>
-<script>w(document.querySelector('p').nextSibling.nodeName)</script>
-`;
+const DEFAULT_MARKUP = '<!DOCTYPE html>';
 const STORAGE_PREFIX = 'live-dom-viewer-';
 // Reads the whole query string as markup with decodeURIComponent.
 const HIXIE_VIEWER = 'https://software.hixie.ch/utilities/js/live-dom-viewer/';

@@ -88,6 +88,14 @@ test( 'w(), console and uncaught errors reach the log', async ( { page } ) => {
 	await expect( log ).toHaveText( [ '1', 'log c', /^error Uncaught ReferenceError: undefinedFunction is not defined/ ] );
 } );
 
+test( 'defaults to the doctype only when the URL omits HTML', async ( { page } ) => {
+	await page.goto( '/' );
+	await expect( page.locator( '#input-html' ) ).toHaveValue( '<!DOCTYPE html>' );
+
+	await page.goto( at( '' ) );
+	await expect( page.locator( '#input-html' ) ).toHaveValue( '' );
+} );
+
 test( 'the URL keeps markup and settings across a reload', async ( { page } ) => {
 	const html = '<!DOCTYPE html><p>a+b & c</p>\n\t100% #frag ?q=1&x=2 html=y ñ 😀';
 	await page.goto( at( html, 'selector=p&invisible&scripting=off&' ) );
