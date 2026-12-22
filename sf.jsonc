@@ -3,5 +3,9 @@
 	// Publish only the site. Test tooling lives in tests/ and is never served.
 	"build": {
 		"outputDirectory": "site"
+	},
+	"meta": {
+		"title": "Live DOM Viewer",
+		"description": "Type HTML and see the DOM the browser builds from it, with a sandboxed rendered view and a script log."
 	}
 }

@@ -156,3 +156,35 @@ a:visited { color: #500080; }
 	font: 1rem/1.4 var(--code-font);
 	padding: 0.5rem;
 }
+
+.project-links {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem 1rem;
+	padding-block: 0.75rem;
+	font-size: 1rem;
+}
+
+.project-links .made-with {
+	color: #000;
+	padding-block: 0.25rem;
+}
+
+.project-links .made-with svg {
+	display: block;
+	width: 196px;
+	max-width: 100%;
+	height: auto;
+}
+
+.project-links .github {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	min-height: 2rem;
+}
+
+.project-links .github svg {
+	fill: #000;
+}

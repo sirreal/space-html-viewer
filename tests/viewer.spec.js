@@ -125,3 +125,13 @@ test( 'skipping to the DOM keeps the document and settings', async ( { page } ) 
 	await expect( page ).toHaveURL( url );
 	await tree( page ).toContain( 'Example' );
 } );
+
+test( 'links to sirre.al, Spacefast and the project repository', async ( { page } ) => {
+	await page.goto( '/' );
+	await expect( page.getByRole( 'link', { name: 'sirre.al' } ) ).toHaveAttribute( 'href', 'https://sirre.al/' );
+	const footer = page.getByRole( 'contentinfo' );
+	await expect( footer.getByRole( 'link', { name: 'Made with Spacefast' } ) ).toHaveAttribute( 'href', 'https://spacefast.com/' );
+	const github = footer.getByRole( 'link', { name: 'GitHub', exact: true } );
+	await expect( github ).toHaveAttribute( 'href', 'https://github.com/sirreal/space-html-viewer' );
+	await expect( github.locator( 'svg[aria-hidden="true"]' ) ).toBeVisible();
+} );
