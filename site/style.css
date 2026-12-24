@@ -12,12 +12,13 @@
 	--tree-text: #5f5f5f;
 	--tree-comment: #1d7a30;
 	--tree-doctype: #0d6e6e;
-	--tree-value-bg: #ececec;
+	--tree-value-bg: #f2f2f2;
 	--tree-template-bg: #f0eee6;
 	--tree-shadow-bg: #e9eef7;
 	--tree-ribbon-bg: #1b1b1b;
 	--tree-ribbon-fg: #ffffff;
-	--match: #d1006f;
+	--match: #a00055;
+	--match-bg: #ffe5ef;
 
 	--error-bg: #fde4e4;
 	--error-fg: #8a1010;
@@ -280,7 +281,7 @@ section {
 	font-size: inherit;
 }
 
-.tree .t1 > code {
+.tree .element {
 	color: var(--tree-element);
 	font-weight: 700;
 }
@@ -328,16 +329,27 @@ section {
 	padding: 0;
 	vertical-align: top;
 	background: var(--tree-value-bg);
-	outline: 1px dotted var(--muted);
+	outline: 1px solid #ccc;
+	outline-offset: -1px;
+	min-width: 2px;
 	font: inherit;
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
 	max-width: 100%;
 }
 
-.tree .matches-selector {
-	outline: 1px dotted var(--match);
-	outline-offset: 1px;
+.tree mark {
+	background: var(--match-bg);
+	box-decoration-break: clone;
+	box-shadow: -0.2em 0 var(--match-bg), 0.2em 0 var(--match-bg);
+}
+
+.tree mark > .element {
+	margin-inline: -0.2em;
+	padding-inline: 0.2em;
+	color: #fff;
+	background: var(--match);
+	outline: 1px solid transparent;
 }
 
 .tree .template,
@@ -367,28 +379,24 @@ section {
 	color: var(--tree-ribbon-fg);
 }
 
-.tree li:first-child::before {
-	position: absolute;
-	top: 0;
-	height: 0.7em;
-	left: -0.75em;
-	width: 0.5em;
-	border-style: none none solid solid;
-	border-width: 0.1em;
-	border-color: var(--muted);
-	content: "";
-}
-
+.tree li:first-child::before,
 .tree li:not(:last-child)::after {
 	position: absolute;
 	top: 0;
-	bottom: -0.7em;
 	left: -0.75em;
-	width: 0.5em;
+	width: 0.375em;
 	border-style: none none solid solid;
-	border-width: 0.1em;
-	border-color: var(--muted);
+	border-width: 1px;
+	border-color: var(--border);
 	content: "";
+}
+
+.tree li:first-child::before {
+	height: 0.7em;
+}
+
+.tree li:not(:last-child)::after {
+	bottom: -0.7em;
 }
 
 footer {

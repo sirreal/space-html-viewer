@@ -354,9 +354,6 @@ function buildList( children, ul, crumbs ) {
 	for ( const n of children ) {
 		const li = document.createElement( 'li' );
 		li.className = `t${ n.t }`;
-		if ( n.m ) {
-			li.classList.add( 'matches-selector' );
-		}
 		const label = nodeLabel( n );
 		const path = [ ...crumbs, show( label ) ];
 		li.title = `(${ path.length }) ${ path.join( ' > ' ) }`;
@@ -372,12 +369,16 @@ function buildList( children, ul, crumbs ) {
 				}
 			}
 		} else if ( n.t === 1 ) {
-			const code = makeCode( show( label ) );
+			const element = n.m ? document.createElement( 'mark' ) : li;
+			const code = makeCode( show( label ), 'element' );
 			code.title = `namespaceURI: ${ n.ns ?? 'null' }`;
-			li.append( code );
+			element.append( code );
 			for ( const a of n.a ?? [] ) {
 				const p = attrParts( a );
-				li.append( ' ', attributeSpan( p.name, p.value, p.ns ) );
+				element.append( ' ', attributeSpan( p.name, p.value, p.ns ) );
+			}
+			if ( n.m ) {
+				li.append( element );
 			}
 		} else {
 			const hasValue = typeof n.v === 'string' && n.v !== '';

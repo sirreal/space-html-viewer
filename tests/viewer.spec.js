@@ -21,7 +21,7 @@ const tree = ( page ) =>
 			const lines = [];
 			const walk = ( ul, depth ) => {
 				for ( const li of ul.children ) {
-					const label = li.querySelector( ':scope > code' )?.textContent ?? '';
+					const label = li.querySelector( ':scope > code, :scope > mark > code' )?.textContent ?? '';
 					const value = li.querySelector( ':scope > pre' )?.textContent;
 					lines.push( '  '.repeat( depth ) + label + ( value === undefined ? '' : ` ${ JSON.stringify( value ) }` ) );
 					for ( const sub of li.querySelectorAll( ':scope > ul' ) ) {
@@ -71,6 +71,11 @@ for ( const scripting of [ true, false ] ) {
 		}
 	} );
 }
+
+test( 'highlights each matching element with its attributes and without its children', async ( { page } ) => {
+	await page.goto( at( '<div id=outer><div id=inner>Text</div></div>', 'selector=div&' ) );
+	await expect( page.locator( '#dom-tree mark' ) ).toHaveText( [ 'DIV id="outer"', 'DIV id="inner"' ] );
+} );
 
 test( 'scripting toggle changes how <noscript> parses', async ( { page } ) => {
 	const html = '<body><noscript><p>x</p></noscript>';
