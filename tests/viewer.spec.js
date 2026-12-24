@@ -77,6 +77,31 @@ test( 'highlights each matching element with its attributes and without its chil
 	await expect( page.locator( '#dom-tree mark' ) ).toHaveText( [ 'DIV id="outer"', 'DIV id="inner"' ] );
 } );
 
+test( 'shows control pictures and Unicode code points in text nodes', async ( { page } ) => {
+	await page.goto( at( '<p> \t\n\x7f\u0081\u00a0\u200b\u2800\u{e0100}e\u0301', 'invisible&' ) );
+	await expect( page.locator( '#dom-tree .nodeValue' ) ).toHaveJSProperty(
+		'textContent',
+		'␠␉\t␊\n␡⟦U+0081⟧⟦U+00A0⟧⟦U+200B⟧⟦U+2800⟧⟦U+E0100⟧e\u0301'
+	);
+} );
+
+test( 'leaves the space in the DOCTYPE label unmarked', async ( { page } ) => {
+	await page.goto( at( '<!DOCTYPE html>', 'invisible&' ) );
+	await expect( page.locator( '#dom-tree .t10' ) ).toHaveAttribute( 'title', '(1) DOCTYPE: html' );
+} );
+
+test( 'toggling invisible characters updates existing log entries', async ( { page } ) => {
+	await page.goto( at( '<script>w("a b")</script>' ) );
+	const message = page.locator( '#log .text' );
+	await expect( message ).toHaveText( 'a b' );
+
+	const toggle = page.locator( '#show-invisible' );
+	await toggle.check();
+	await expect( message ).toHaveText( 'a␠b' );
+	await toggle.uncheck();
+	await expect( message ).toHaveText( 'a b' );
+} );
+
 test( 'scripting toggle changes how <noscript> parses', async ( { page } ) => {
 	const html = '<body><noscript><p>x</p></noscript>';
 
