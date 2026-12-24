@@ -245,10 +245,9 @@ window.addEventListener( 'message', ( e ) => {
 
 // ---------------------------------------------------------------- text helpers
 
-/** Replace C0 controls and DELETE with Control Pictures. From html-api-debugger. */
 function replaceInvisible( s ) {
-	// biome-ignore lint/suspicious/noControlCharactersInRegex: intended
-	return String( s ).replace( /[\x00-\x1F\x7F]/gu, ( c ) => {
+	// Unicode classifies U+2800 BRAILLE PATTERN BLANK as a symbol.
+	return String( s ).replace( /[\p{Cc}\p{White_Space}\p{Default_Ignorable_Code_Point}\u2800]/gu, ( c ) => {
 		const cp = /** @type {number} */ ( c.codePointAt( 0 ) );
 		switch ( cp ) {
 			case 0x7f:
@@ -258,7 +257,10 @@ function replaceInvisible( s ) {
 			case 0x09:
 				return '\u{2409}\t';
 		}
-		return String.fromCodePoint( cp + 0x2400 );
+		if ( cp <= 0x20 ) {
+			return String.fromCodePoint( cp + 0x2400 );
+		}
+		return `⟦U+${ cp.toString( 16 ).toUpperCase().padStart( 4, '0' ) }⟧`;
 	} );
 }
 
@@ -291,13 +293,13 @@ function elementLabel( n ) {
 function nodeLabel( n ) {
 	switch ( n.t ) {
 		case 1:
-			return elementLabel( n );
+			return show( elementLabel( n ) );
 		case 10:
-			return `DOCTYPE: ${ n.n }`;
+			return `DOCTYPE: ${ show( n.n ) }`;
 		case 7:
-			return `#processing-instruction(${ n.n })`;
+			return `#processing-instruction(${ show( n.n ) })`;
 		default:
-			return String( n.n );
+			return show( n.n );
 	}
 }
 
@@ -355,7 +357,7 @@ function buildList( children, ul, crumbs ) {
 		const li = document.createElement( 'li' );
 		li.className = `t${ n.t }`;
 		const label = nodeLabel( n );
-		const path = [ ...crumbs, show( label ) ];
+		const path = [ ...crumbs, label ];
 		li.title = `(${ path.length }) ${ path.join( ' > ' ) }`;
 
 		if ( n.t === 10 ) {
@@ -370,8 +372,8 @@ function buildList( children, ul, crumbs ) {
 			}
 		} else if ( n.t === 1 ) {
 			const element = n.m ? document.createElement( 'mark' ) : li;
-			const code = makeCode( show( label ), 'element' );
-			code.title = `namespaceURI: ${ n.ns ?? 'null' }`;
+			const code = makeCode( label, 'element' );
+			code.title = `namespaceURI: ${ show( n.ns ?? 'null' ) }`;
 			element.append( code );
 			for ( const a of n.a ?? [] ) {
 				const p = attrParts( a );
@@ -382,7 +384,7 @@ function buildList( children, ul, crumbs ) {
 			}
 		} else {
 			const hasValue = typeof n.v === 'string' && n.v !== '';
-			li.append( makeCode( show( label ), hasValue ? 'hasNodeValue' : '' ) );
+			li.append( makeCode( label, hasValue ? 'hasNodeValue' : '' ) );
 			if ( hasValue ) {
 				const pre = document.createElement( 'pre' );
 				pre.className = 'nodeValue';
@@ -425,7 +427,7 @@ function attributeSpan( name, value, nsURI ) {
 	span.className = 't2';
 	const nameCode = makeCode( show( name ), nsURI ? 'attribute name namespaced' : 'attribute name' );
 	if ( nsURI ) {
-		nameCode.title = `namespaceURI: ${ nsURI }`;
+		nameCode.title = `namespaceURI: ${ show( nsURI ) }`;
 	}
 	span.append( nameCode, '="', makeCode( show( value ), 'attribute value' ), '"' );
 	return span;
@@ -439,7 +441,7 @@ function treeAsText( root ) {
 	const go = ( children, prepend ) => {
 		children.forEach( ( n, i ) => {
 			const isLast = i === children.length - 1;
-			let line = `${ isLast ? '└' : '├' }─${ show( nodeLabel( n ) ) }`;
+			let line = `${ isLast ? '└' : '├' }─${ nodeLabel( n ) }`;
 			if ( n.t === 10 ) {
 				if ( n.pub ) {
 					line += ` publicId="${ show( n.pub ) }"`;
@@ -601,6 +603,7 @@ function appendLog( level, text ) {
 	}
 	const pre = document.createElement( 'span' );
 	pre.className = 'text';
+	pre.dataset.raw = text;
 	pre.textContent = show( text );
 	li.append( pre );
 	el.log.append( li );
@@ -715,6 +718,9 @@ function init() {
 		writeURL();
 		drawTree();
 		drawInfo();
+		for ( const message of el.log.querySelectorAll( '.text' ) ) {
+			message.textContent = show( message.dataset.raw );
+		}
 	} );
 	el.selector.addEventListener( 'input', applySelector );
 
