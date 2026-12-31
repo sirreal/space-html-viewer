@@ -105,7 +105,6 @@ section {
 
 .hint {
 	margin: 0 0 0.4rem;
-	font-size: 1rem;
 	color: var(--muted);
 	max-width: 65ch;
 }
@@ -204,7 +203,7 @@ section {
 	overflow: auto;
 	background: var(--surface);
 	border: 1px solid var(--border);
-	font: 1rem/1.45 var(--mono);
+	font: var(--code-size)/1.4 var(--mono);
 }
 
 .log-list li {
@@ -260,7 +259,7 @@ section {
 	padding: 0.5rem 0.5rem 0.5rem 1rem;
 	background: var(--surface);
 	border: 1px solid var(--border);
-	font: 1rem/1.45 var(--mono);
+	font: var(--code-size)/1.4 var(--mono);
 	overflow-x: auto;
 	min-height: 4rem;
 }
@@ -404,7 +403,6 @@ footer {
 	gap: 0.5rem;
 	padding: 1rem 0 2rem;
 	color: var(--muted);
-	font-size: 1rem;
 }
 
 footer p {
